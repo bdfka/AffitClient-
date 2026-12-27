@@ -41,6 +41,7 @@ final class BotManager {
     });
     private final AtomicInteger nameCounter = new AtomicInteger(1);
     private volatile int cooldownSeconds = 2;
+    private volatile String password;
 
     BotManager() {
         scheduler.scheduleAtFixedRate(this::tickBots, 50, 50, TimeUnit.MILLISECONDS);
@@ -77,6 +78,9 @@ final class BotManager {
                     bot.entityId = login.getEntityId();
                     bot.loggedIn = true;
                     AffitClient.tell(username + ": сервер принял подключение.");
+                    sendRegister(bot, username);
+                } else {
+                    handleAuthMessage(packet, bot, username);
                 }
                 trackPacket(packet, bot);
             }
@@ -98,6 +102,68 @@ final class BotManager {
             AffitClient.tell(username + ": ошибка подключения: " + exception.getClass().getSimpleName()
                     + ": " + exception.getMessage());
         }
+    }
+
+
+    void setPassword(String value) {
+        if (value == null || value.isBlank() || value.chars().anyMatch(Character::isWhitespace))
+            throw new IllegalArgumentException("Пароль не должен быть пустым или содержать пробелы.");
+        password = value;
+        AffitClient.tell("Пароль для авторизации ботов установлен.");
+    }
+
+    private void sendRegister(Bot bot, String username) {
+        String pass = password;
+        if (pass == null || pass.isBlank()) {
+            AffitClient.tell(username + ": задай пароль командой #bot setpass <пароль>, затем переподключи бота.");
+            return;
+        }
+        if (!bot.authAttempted) {
+            bot.authAttempted = true;
+            bot.session.send(new ServerboundChatCommandPacket("register " + pass + " " + pass));
+            AffitClient.tell(username + ": отправлена команда регистрации.");
+        }
+    }
+
+    private void handleAuthMessage(Object packet, Bot bot, String username) {
+        if (password == null || !bot.loggedIn || bot.loginAttempted) return;
+        String type = packet.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
+        if (!type.contains("chat") && !type.contains("system") && !type.contains("game")) return;
+        String message = extractMessage(packet).toLowerCase(java.util.Locale.ROOT);
+        message = message.replaceAll("§[0-9a-fk-or]", "").replaceAll("[^\\p{L}\\p{N}/ ]", " ");
+        boolean alreadyRegistered =
+                message.contains("already registered") ||
+                message.contains("already have an account") ||
+                message.contains("already registered") ||
+                message.contains("уже зарегистр") ||
+                message.contains("уже зарег") ||
+                message.contains("аккаунт уже") ||
+                message.contains("please login") ||
+                message.contains("use /login") ||
+                message.contains("используй /login") ||
+                message.contains("войдите командой /login");
+        if (alreadyRegistered) {
+            bot.loginAttempted = true;
+            bot.session.send(new ServerboundChatCommandPacket("login " + password));
+            AffitClient.tell(username + ": аккаунт уже зарегистрирован, отправлена команда входа.");
+        }
+    }
+
+    private static String extractMessage(Object packet) {
+        StringBuilder result = new StringBuilder();
+        for (String methodName : new String[]{"getContent", "getMessage", "getText", "getComponent", "getChat"}) {
+            try {
+                Object value = packet.getClass().getMethod(methodName).invoke(packet);
+                if (value != null) {
+                    result.append(' ').append(value);
+                    try {
+                        Object plain = value.getClass().getMethod("getString").invoke(value);
+                        if (plain != null) result.append(' ').append(plain);
+                    } catch (ReflectiveOperationException ignored) { }
+                }
+            } catch (ReflectiveOperationException ignored) { }
+        }
+        return result.toString();
     }
 
     private synchronized void trackPacket(Object packet, Bot sourceBot) {
@@ -292,6 +358,8 @@ final class BotManager {
     private static final class Bot {
         private final ClientSession session;
         private boolean loggedIn;
+        private boolean authAttempted;
+        private boolean loginAttempted;
         private int entityId = -1;
         private double x, y, z;
         private boolean hasPosition;
