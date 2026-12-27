@@ -108,7 +108,12 @@ final class BotManager {
                             number(call(packet, "getY")).doubleValue(),
                             number(call(packet, "getZ")).doubleValue()));
                 }
-            } else if (type.equals("ClientboundPlayerPositionPacket")) {\n                sourceBot.x = number(call(packet, "getX")).doubleValue();\n                sourceBot.y = number(call(packet, "getY")).doubleValue();\n                sourceBot.z = number(call(packet, "getZ")).doubleValue();\n                sourceBot.hasPosition = true;\n            } else if (type.equals("ClientboundTeleportEntityPacket")) {
+            } else if (type.equals("ClientboundPlayerPositionPacket")) {
+                sourceBot.x = number(call(packet, "getX")).doubleValue();
+                sourceBot.y = number(call(packet, "getY")).doubleValue();
+                sourceBot.z = number(call(packet, "getZ")).doubleValue();
+                sourceBot.hasPosition = true;
+            } else if (type.equals("ClientboundTeleportEntityPacket")) {
                 int id = number(call(packet, "getEntityId", "getId")).intValue();
                 TrackedEntity entity = entities.get(id);
                 if (entity != null) entity.set(number(call(packet, "getX")).doubleValue(),
