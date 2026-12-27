@@ -148,7 +148,10 @@ public final class AffitClient implements ClientModInitializer {
 
     static void tell(String message) {
         Minecraft client = Minecraft.getInstance();
-        if (client.gui != null) {\n            Component prefix = Component.literal("[AffitClient]").withStyle(ChatFormatting.AQUA);\n            client.gui.getChat().addMessage(prefix.append(Component.literal(" " + message)));\n        }
+        if (client.gui != null) {
+            Component prefix = Component.literal("[AffitClient]").withStyle(ChatFormatting.AQUA);
+            client.gui.getChat().addMessage(prefix.append(Component.literal(" " + message)));
+        }
     }
 
     private static void help() {
