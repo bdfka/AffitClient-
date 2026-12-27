@@ -67,20 +67,37 @@ final class BotManager {
                 .setProtocol(protocol)
                 .create();
         session.setFlag(MinecraftConstants.SESSION_SERVICE_KEY, new SessionService());
-        Bot bot = new Bot(session);
+        Bot bot = new Bot(session, username);
         bots.add(bot);
+        AffitClient.tell(username + ": подключаюсь к " + target.host + ":" + target.port + "...");
         session.addListener(new SessionAdapter() {
             @Override
             public void packetReceived(Session ignored, org.geysermc.mcprotocollib.network.packet.Packet packet) {
-                if (packet instanceof ClientboundLoginPacket login) bot.entityId = login.getEntityId();
+                if (packet instanceof ClientboundLoginPacket login) {
+                    bot.entityId = login.getEntityId();
+                    bot.loggedIn = true;
+                    AffitClient.tell(username + ": сервер принял подключение.");
+                }
                 trackPacket(packet, bot);
             }
             @Override
             public void disconnected(org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent event) {
+                String reason = "причина не указана";
+                try {
+                    Object value = event.getClass().getMethod("getReason").invoke(event);
+                    if (value != null) reason = value.toString();
+                } catch (ReflectiveOperationException ignored) { }
                 synchronized (BotManager.this) { bots.remove(bot); }
+                AffitClient.tell(username + ": отключён сервером. Причина: " + reason);
             }
         });
-        session.connect();
+        try {
+            session.connect();
+        } catch (Exception exception) {
+            synchronized (BotManager.this) { bots.remove(bot); }
+            AffitClient.tell(username + ": ошибка подключения: " + exception.getClass().getSimpleName()
+                    + ": " + exception.getMessage());
+        }
     }
 
     private synchronized void trackPacket(Object packet, Bot sourceBot) {
@@ -274,12 +291,13 @@ final class BotManager {
 
     private static final class Bot {
         private final ClientSession session;
+        private boolean loggedIn;
         private int entityId = -1;
         private double x, y, z;
         private boolean hasPosition;
         private String moveTarget, attackTarget;
         private long lastAttackAt;
-        private Bot(ClientSession session) {
+        private Bot(ClientSession session, String username) {
             this.session = session;
         }
     }
