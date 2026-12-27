@@ -7,16 +7,23 @@ import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
 import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory;
 import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.InteractAction;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundPlayerInputPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundMovePlayerPosPacket;
 
+import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class BotManager {
     private static final int MAX_BOTS = 50;
     private final List<Bot> bots = new ArrayList<>();
+    private final Map<UUID, String> playerNames = new HashMap<>();
+    private final Map<Integer, TrackedEntity> entities = new HashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread thread = new Thread(r, "AffitClient-bot-scheduler");
         thread.setDaemon(true);
@@ -58,8 +67,9 @@ final class BotManager {
         bots.add(bot);
         session.addListener(new SessionAdapter() {
             @Override
-            public void packetReceived(Session session, org.geysermc.mcprotocollib.network.packet.Packet packet) {
+            public void packetReceived(Session ignored, org.geysermc.mcprotocollib.network.packet.Packet packet) {
                 if (packet instanceof ClientboundLoginPacket login) bot.entityId = login.getEntityId();
+                trackPacket(packet);
             }
             @Override
             public void disconnected(org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent event) {
@@ -67,6 +77,66 @@ final class BotManager {
             }
         });
         session.connect();
+    }
+
+    private synchronized void trackPacket(Object packet) {
+        String type = packet.getClass().getSimpleName();
+        try {
+            if (type.equals("ClientboundPlayerInfoUpdatePacket")) {
+                Object entries = call(packet, "getEntries");
+                if (entries instanceof Iterable<?> iterable) {
+                    for (Object entry : iterable) {
+                        Object profile = call(entry, "getProfile");
+                        if (profile != null) {
+                            Object id = call(profile, "getId");
+                            Object name = call(profile, "getName");
+                            if (id instanceof UUID uuid && name instanceof String playerName)
+                                playerNames.put(uuid, playerName);
+                        }
+                    }
+                }
+            } else if (type.equals("ClientboundAddEntityPacket")) {
+                int id = number(call(packet, "getEntityId", "getId")).intValue();
+                Object uuidValue = call(packet, "getUuid", "getUUID");
+                if (uuidValue instanceof UUID uuid) {
+                    entities.put(id, new TrackedEntity(uuid,
+                            number(call(packet, "getX")).doubleValue(),
+                            number(call(packet, "getY")).doubleValue(),
+                            number(call(packet, "getZ")).doubleValue()));
+                }
+            } else if (type.equals("ClientboundTeleportEntityPacket")) {
+                int id = number(call(packet, "getEntityId", "getId")).intValue();
+                TrackedEntity entity = entities.get(id);
+                if (entity != null) entity.set(number(call(packet, "getX")).doubleValue(),
+                        number(call(packet, "getY")).doubleValue(), number(call(packet, "getZ")).doubleValue());
+            } else if (type.startsWith("ClientboundMoveEntityPos")) {
+                int id = number(call(packet, "getEntityId", "getId")).intValue();
+                TrackedEntity entity = entities.get(id);
+                if (entity != null) entity.set(entity.x + number(call(packet, "getMoveX", "getDeltaX")).doubleValue(),
+                        entity.y + number(call(packet, "getMoveY", "getDeltaY")).doubleValue(),
+                        entity.z + number(call(packet, "getMoveZ", "getDeltaZ")).doubleValue());
+            } else if (type.equals("ClientboundRemoveEntitiesPacket")) {
+                Object ids = call(packet, "getEntityIds");
+                if (ids instanceof Iterable<?> iterable) for (Object id : iterable) entities.remove(((Number) id).intValue());
+            }
+        } catch (ReflectiveOperationException | ClassCastException | NullPointerException ignored) {
+            // Unknown packet shape: keep the last known entity state.
+        }
+    }
+
+    private static Object call(Object target, String... names) throws ReflectiveOperationException {
+        for (String name : names) {
+            try {
+                Method method = target.getClass().getMethod(name);
+                return method.invoke(target);
+            } catch (NoSuchMethodException ignored) { }
+        }
+        throw new NoSuchMethodException(String.join("/", names));
+    }
+
+    private static Number number(Object value) {
+        if (value instanceof Number number) return number;
+        throw new IllegalArgumentException("Packet field is not numeric");
     }
 
     synchronized void chat(String message) {
@@ -92,6 +162,8 @@ final class BotManager {
 
     synchronized void move(String direction) {
         forEachConnected(bot -> {
+            bot.moveTarget = null;
+            bot.attackTarget = null;
             boolean forward = direction.equalsIgnoreCase("forward");
             boolean backward = direction.equalsIgnoreCase("backward");
             boolean left = direction.equalsIgnoreCase("left");
@@ -102,18 +174,80 @@ final class BotManager {
     }
 
     synchronized void moveTo(String player) {
-        AffitClient.tell("moveTo пока не реализован: требуется отслеживание позиций игроков. Цель: " + player);
+        TrackedEntity target = findPlayer(player);
+        if (target == null) {
+            AffitClient.tell("Игрок '" + player + "' пока не найден в отслеживаемых сущностях. Подожди, пока он появится в поле зрения ботов.");
+            return;
+        }
+        forEachConnected(bot -> {
+            bot.attackTarget = null;
+            bot.moveTarget = player;
+        });
+        AffitClient.tell("Боты идут к игроку " + player + " (по прямой, без обхода препятствий).");
     }
 
     synchronized void attack(String player) {
-        AffitClient.tell("attack пока не реализован: требуется сопоставление ника игрока с entity ID. Цель: " + player);
+        TrackedEntity target = findPlayer(player);
+        if (target == null) {
+            AffitClient.tell("Игрок '" + player + "' не найден. Он должен быть в поле зрения ботов.");
+            return;
+        }
+        forEachConnected(bot -> {
+            bot.moveTarget = null;
+            bot.attackTarget = player;
+        });
+        AffitClient.tell("Цель атаки установлена: " + player + ". Атаки выполняются, когда цель рядом.");
     }
+
+    private TrackedEntity findPlayer(String name) {
+        for (TrackedEntity entity : entities.values()) {
+            if (name.equalsIgnoreCase(playerNames.get(entity.uuid))) return entity;
+        }
+        return null;
+    }
+
+    private void tickBots() {
+        synchronized (this) {
+            forEachConnected(bot -> {
+                if (bot.moveTarget != null) {
+                    TrackedEntity target = findPlayer(bot.moveTarget);
+                    if (target == null || !bot.hasPosition) return;
+                    double dx = target.x - bot.x;
+                    double dz = target.z - bot.z;
+                    double distance = Math.hypot(dx, dz);
+                    if (distance < 1.4) {
+                        bot.moveTarget = null;
+                        bot.session.send(new ServerboundPlayerInputPacket(false, false, false, false, false, false, false));
+                    } else {
+                        double step = Math.min(0.18, distance - 1.2);
+                        bot.x += dx / distance * step;
+                        bot.z += dz / distance * step;
+                        bot.session.send(new ServerboundMovePlayerPosPacket(bot.x, bot.y, bot.z, true));
+                    }
+                }
+                if (bot.attackTarget != null && bot.hasPosition) {
+                    TrackedEntity target = findPlayer(bot.attackTarget);
+                    if (target == null) return;
+                    double distance = Math.sqrt(square(target.x - bot.x) + square(target.y - bot.y) + square(target.z - bot.z));
+                    long now = System.currentTimeMillis();
+                    if (distance <= 4.2 && now - bot.lastAttackAt >= 650) {
+                        bot.session.send(new ServerboundInteractPacket(target.entityId, InteractAction.ATTACK, false));
+                        bot.lastAttackAt = now;
+                    }
+                }
+            });
+        }
+    }
+
+    private static double square(double value) { return value * value; }
 
     synchronized void stop() {
         for (Bot bot : List.copyOf(bots)) {
             try { bot.session.disconnect("Stopped by AffitClient"); } catch (Exception ignored) { }
         }
         bots.clear();
+        entities.clear();
+        playerNames.clear();
         AffitClient.tell("Все боты отключены.");
     }
 
@@ -132,7 +266,25 @@ final class BotManager {
     private static final class Bot {
         private final ClientSession session;
         private int entityId = -1;
-        private Bot(ClientSession session) { this.session = session; }
+        private double x, y, z;
+        private boolean hasPosition;
+        private String moveTarget, attackTarget;
+        private long lastAttackAt;
+        private Bot(ClientSession session) {
+            this.session = session;
+        }
+    }
+
+    private static final class TrackedEntity {
+        private final UUID uuid;
+        private final int entityId;
+        private double x, y, z;
+        private TrackedEntity(UUID uuid, double x, double y, double z) {
+            this.uuid = uuid;
+            this.entityId = -1;
+            this.x = x; this.y = y; this.z = z;
+        }
+        private void set(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }
     }
 
     private record HostPort(String host, int port) {
