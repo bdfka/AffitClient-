@@ -122,7 +122,16 @@ final class BotManager {
             bot.authAttempted = true;
             bot.session.send(new ServerboundChatCommandPacket("register " + pass + " " + pass));
             AffitClient.tell(username + ": отправлена команда регистрации.");
+            scheduler.schedule(() -> sendLoginFallback(bot, username), 2, TimeUnit.SECONDS);
         }
+    }
+
+    private void sendLoginFallback(Bot bot, String username) {
+        String pass = password;
+        if (pass == null || pass.isBlank() || !bot.session.isConnected() || bot.loginAttempted) return;
+        bot.loginAttempted = true;
+        bot.session.send(new ServerboundChatCommandPacket("login " + pass));
+        AffitClient.tell(username + ": отправлена запасная команда входа /login.");
     }
 
     private void handleAuthMessage(Object packet, Bot bot, String username) {
