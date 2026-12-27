@@ -60,7 +60,6 @@ final class BotManager {
                 } catch (Throwable error) {
                     AffitClient.tell("Ошибка задачи подключения: " + error.getClass().getSimpleName()
                             + ": " + String.valueOf(error.getMessage()));
-                    error.printStackTrace();
                 }
             }, (long) index * cooldownSeconds, TimeUnit.SECONDS);
         }
