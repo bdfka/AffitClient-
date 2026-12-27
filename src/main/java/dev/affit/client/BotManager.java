@@ -68,9 +68,11 @@ final class BotManager {
 
     private synchronized void connectBot(HostPort target) {
         if (bots.size() >= MAX_BOTS) {
+            AffitClient.tell("Достигнут лимит ботов: " + MAX_BOTS + ".");
             return;
         }
         String username = "AffitBot" + nameCounter.getAndIncrement();
+        AffitClient.tell(username + ": начинаю подключение к " + target.host + ":" + target.port + ".");
         MinecraftProtocol protocol = new MinecraftProtocol(username);
         ClientSession session = ClientNetworkSessionFactory.factory()
                 .setRemoteSocketAddress(new InetSocketAddress(target.host, target.port))
@@ -85,6 +87,7 @@ final class BotManager {
                 if (packet instanceof ClientboundLoginPacket login) {
                     bot.entityId = login.getEntityId();
                     bot.loggedIn = true;
+                    AffitClient.tell(username + ": сервер принял подключение.");
                     sendRegister(bot, username);
                 } else {
                     handleAuthMessage(packet, bot, username);
@@ -94,6 +97,7 @@ final class BotManager {
             @Override
             public void disconnected(org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent event) {
                 synchronized (BotManager.this) { bots.remove(bot); }
+                AffitClient.tell(username + ": соединение закрыто сервером. Причина: " + disconnectReason(event));
             }
         });
         try {
@@ -105,6 +109,18 @@ final class BotManager {
         }
     }
 
+
+    private static String disconnectReason(Object event) {
+        for (String methodName : new String[]{"getReason", "getDisconnectReason", "getCause"}) {
+            try {
+                Object value = event.getClass().getMethod(methodName).invoke(event);
+                if (value != null) return value.toString();
+            } catch (ReflectiveOperationException ignored) {
+                // Try the next known accessor.
+            }
+        }
+        return event == null ? "причина не передана" : event.toString();
+    }
 
     void setPassword(String value) {
         if (value == null || value.isBlank() || value.chars().anyMatch(Character::isWhitespace))
