@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
@@ -147,7 +148,7 @@ public final class AffitClient implements ClientModInitializer {
 
     static void tell(String message) {
         Minecraft client = Minecraft.getInstance();
-        if (client.gui != null) client.gui.getChat().addMessage(Component.literal("[AffitClient] " + message));
+        if (client.gui != null) {\n            Component prefix = Component.literal("[AffitClient]").withStyle(ChatFormatting.AQUA);\n            client.gui.getChat().addMessage(prefix.append(Component.literal(" " + message)));\n        }
     }
 
     private static void help() {
