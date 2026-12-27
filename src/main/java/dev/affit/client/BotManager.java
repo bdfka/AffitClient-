@@ -68,15 +68,11 @@ final class BotManager {
     }
 
     private synchronized void connectBot(HostPort target) {
-        AffitClient.tell("Задача подключения запущена.");
         if (bots.size() >= MAX_BOTS) {
-            AffitClient.tell("Достигнут лимит ботов: " + MAX_BOTS + ".");
             return;
         }
         String username = "AffitBot" + nameCounter.getAndIncrement();
-        AffitClient.tell(username + ": создаю сетевую сессию...");
         MinecraftProtocol protocol = new MinecraftProtocol(username);
-        AffitClient.tell(username + ": создаю подключение к серверу...");
         ClientSession session = ClientNetworkSessionFactory.factory()
                 .setRemoteSocketAddress(new InetSocketAddress(target.host, target.port))
                 .setProtocol(protocol)
@@ -91,7 +87,6 @@ final class BotManager {
                 if (packet instanceof ClientboundLoginPacket login) {
                     bot.entityId = login.getEntityId();
                     bot.loggedIn = true;
-                    AffitClient.tell(username + ": сервер принял подключение.");
                     sendRegister(bot, username);
                 } else {
                     handleAuthMessage(packet, bot, username);
@@ -135,7 +130,6 @@ final class BotManager {
         if (!bot.authAttempted) {
             bot.authAttempted = true;
             bot.session.send(new ServerboundChatCommandPacket("register " + pass + " " + pass));
-            AffitClient.tell(username + ": отправлена команда регистрации.");
             scheduler.schedule(() -> sendLoginFallback(bot, username), 2, TimeUnit.SECONDS);
         }
     }
@@ -145,7 +139,6 @@ final class BotManager {
         if (pass == null || pass.isBlank() || !bot.session.isConnected() || bot.loginAttempted) return;
         bot.loginAttempted = true;
         bot.session.send(new ServerboundChatCommandPacket("login " + pass));
-        AffitClient.tell(username + ": отправлена запасная команда входа /login.");
     }
 
     private void handleAuthMessage(Object packet, Bot bot, String username) {
@@ -168,7 +161,6 @@ final class BotManager {
         if (alreadyRegistered) {
             bot.loginAttempted = true;
             bot.session.send(new ServerboundChatCommandPacket("login " + password));
-            AffitClient.tell(username + ": аккаунт уже зарегистрирован, отправлена команда входа.");
         }
     }
 
