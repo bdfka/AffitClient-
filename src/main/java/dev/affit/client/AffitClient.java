@@ -18,6 +18,7 @@ public final class AffitClient implements ClientModInitializer {
     private static final BotManager BOTS = new BotManager();
     private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve("affitclient.properties");
     private static String customServerAddress;
+    private static String botPassword;
 
     @Override
     public void onInitializeClient() {
@@ -36,6 +37,12 @@ public final class AffitClient implements ClientModInitializer {
             switch (args[1].toLowerCase()) {
                 case "help" -> help();
                 case "ip" -> handleIp(args);
+                case "setpass" -> {
+                    if (args.length < 3) { tell("Использование: #bot setpass <пароль>"); return; }
+                    botPassword = args[2];
+                    BOTS.setPassword(botPassword);
+                    saveConfig();
+                }
                 case "add" -> {
                     if (args.length < 3) { tell("Использование: #bot add <количество>"); return; }
                     BOTS.add(Integer.parseInt(args[2]), customServerAddress == null ? currentServerAddress() : customServerAddress);
@@ -116,6 +123,8 @@ public final class AffitClient implements ClientModInitializer {
         Properties properties = new Properties();
         try (InputStream input = Files.newInputStream(CONFIG)) {
             properties.load(input);
+            botPassword = properties.getProperty("bot-password");
+            if (botPassword != null && !botPassword.isBlank()) BOTS.setPassword(botPassword);
             String address = properties.getProperty("server-address");
             if (address != null && !address.isBlank()) {
                 validateAddress(address);
@@ -129,6 +138,7 @@ public final class AffitClient implements ClientModInitializer {
     private static void saveConfig() {
         Properties properties = new Properties();
         if (customServerAddress != null) properties.setProperty("server-address", customServerAddress);
+        if (botPassword != null) properties.setProperty("bot-password", botPassword);
         try {
             Files.createDirectories(CONFIG.getParent());
             try (OutputStream output = Files.newOutputStream(CONFIG)) {
@@ -161,6 +171,7 @@ public final class AffitClient implements ClientModInitializer {
         tell("#bot add <кол-во> — подключить ботов (максимум 50)");
         tell("#bot ip set <адрес:порт> — задать адрес сервера для ботов");
         tell("#bot ip — показать сохранённый адрес");
+        tell("#bot setpass <пароль> — сохранить пароль регистрации/входа ботов");
         tell("#bot chat <текст> — отправить сообщение от ботов");
         tell("#bot command <команда> — выполнить команду от ботов");
         tell("#bot moveTo <игрок> — идти к видимому игроку");
