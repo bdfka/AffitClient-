@@ -20,6 +20,8 @@ dependencies {
     include(implementation("org.geysermc.mcprotocollib:protocol:${project.mcprotocollib_version}"))
     // MCProtocolLib uses Adventure components; bundle the API into the mod JAR.
     include(implementation("net.kyori:adventure-api:4.24.0"))
+    include(implementation("net.kyori:examination-api:1.3.0"))
+    include(implementation("net.kyori:examination-string:1.3.0"))
 }
 processResources {
     inputs.property "version", project.version
