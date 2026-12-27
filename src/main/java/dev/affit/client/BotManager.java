@@ -7,19 +7,16 @@ import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
 import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory;
 import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
-import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerState;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundMovePlayerPosPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPlayerCommandPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundPlayerInputPacket;
 
 import java.net.InetSocketAddress;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -84,42 +81,32 @@ final class BotManager {
     }
 
     synchronized void jump() {
-        forEachConnected(bot -> {
-            if (bot.entityId >= 0) {
-                bot.session.send(new ServerboundPlayerCommandPacket(bot.entityId, PlayerState.START_HORSE_JUMP, 100));
-                bot.session.send(new ServerboundPlayerCommandPacket(bot.entityId, PlayerState.STOP_HORSE_JUMP, 0));
-            }
-        });
-        AffitClient.tell("Пакет прыжка отправлен ботам.");
+        forEachConnected(bot -> bot.session.send(new ServerboundPlayerInputPacket(false, false, false, false, true, false, false)));
+        AffitClient.tell("Прыжок отправлен ботам.");
     }
 
     synchronized void shift() {
-        AffitClient.tell("Shift пока не реализован: в протоколе 1.21.11 для этого используется отдельный пакет ввода.");
+        forEachConnected(bot -> bot.session.send(new ServerboundPlayerInputPacket(false, false, false, false, false, true, false)));
+        AffitClient.tell("Shift отправлен ботам.");
     }
 
     synchronized void move(String direction) {
         forEachConnected(bot -> {
-            if (bot.entityId < 0) return;
-            double dx = 0, dz = 0;
-            switch (direction.toLowerCase(Locale.ROOT)) {
-                case "forward" -> dz = -0.5;
-                case "backward" -> dz = 0.5;
-                case "left" -> dx = -0.5;
-                case "right" -> dx = 0.5;
-            }
-            bot.x += dx;
-            bot.z += dz;
-            bot.session.send(new ServerboundMovePlayerPosPacket(true, false, bot.x, bot.y, bot.z));
+            boolean forward = direction.equalsIgnoreCase("forward");
+            boolean backward = direction.equalsIgnoreCase("backward");
+            boolean left = direction.equalsIgnoreCase("left");
+            boolean right = direction.equalsIgnoreCase("right");
+            bot.session.send(new ServerboundPlayerInputPacket(forward, backward, left, right, false, false, false));
         });
-        AffitClient.tell("Позиционный пакет отправлен ботам.");
+        AffitClient.tell("Ввод движения отправлен ботам.");
     }
 
     synchronized void moveTo(String player) {
-        AffitClient.tell("moveTo пока не реализован (нет отслеживания позиций игроков): " + player);
+        AffitClient.tell("moveTo пока не реализован: требуется отслеживание позиций игроков. Цель: " + player);
     }
 
     synchronized void attack(String player) {
-        AffitClient.tell("attack пока не реализован (нет сопоставления ника и entity ID): " + player);
+        AffitClient.tell("attack пока не реализован: требуется сопоставление ника игрока с entity ID. Цель: " + player);
     }
 
     synchronized void stop() {
@@ -145,7 +132,6 @@ final class BotManager {
     private static final class Bot {
         private final ClientSession session;
         private int entityId = -1;
-        private double x, y, z;
         private Bot(ClientSession session) { this.session = session; }
     }
 
