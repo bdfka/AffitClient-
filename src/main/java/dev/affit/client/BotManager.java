@@ -42,6 +42,10 @@ final class BotManager {
     private final AtomicInteger nameCounter = new AtomicInteger(1);
     private volatile int cooldownSeconds = 2;
 
+    private BotManager() {
+        scheduler.scheduleAtFixedRate(this::tickBots, 50, 50, TimeUnit.MILLISECONDS);
+    }
+
     synchronized void add(int count, String serverAddress) {
         if (count < 1 || count > MAX_BOTS) throw new IllegalArgumentException("Количество должно быть от 1 до " + MAX_BOTS + ".");
         HostPort target = HostPort.parse(serverAddress);
@@ -69,7 +73,7 @@ final class BotManager {
             @Override
             public void packetReceived(Session ignored, org.geysermc.mcprotocollib.network.packet.Packet packet) {
                 if (packet instanceof ClientboundLoginPacket login) bot.entityId = login.getEntityId();
-                trackPacket(packet);
+                trackPacket(packet, bot);
             }
             @Override
             public void disconnected(org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent event) {
@@ -79,7 +83,7 @@ final class BotManager {
         session.connect();
     }
 
-    private synchronized void trackPacket(Object packet) {
+    private synchronized void trackPacket(Object packet, Bot sourceBot) {
         String type = packet.getClass().getSimpleName();
         try {
             if (type.equals("ClientboundPlayerInfoUpdatePacket")) {
@@ -99,12 +103,12 @@ final class BotManager {
                 int id = number(call(packet, "getEntityId", "getId")).intValue();
                 Object uuidValue = call(packet, "getUuid", "getUUID");
                 if (uuidValue instanceof UUID uuid) {
-                    entities.put(id, new TrackedEntity(uuid,
+                    entities.put(id, new TrackedEntity(id, uuid,
                             number(call(packet, "getX")).doubleValue(),
                             number(call(packet, "getY")).doubleValue(),
                             number(call(packet, "getZ")).doubleValue()));
                 }
-            } else if (type.equals("ClientboundTeleportEntityPacket")) {
+            } else if (type.equals("ClientboundPlayerPositionPacket")) {\n                sourceBot.x = number(call(packet, "getX")).doubleValue();\n                sourceBot.y = number(call(packet, "getY")).doubleValue();\n                sourceBot.z = number(call(packet, "getZ")).doubleValue();\n                sourceBot.hasPosition = true;\n            } else if (type.equals("ClientboundTeleportEntityPacket")) {
                 int id = number(call(packet, "getEntityId", "getId")).intValue();
                 TrackedEntity entity = entities.get(id);
                 if (entity != null) entity.set(number(call(packet, "getX")).doubleValue(),
