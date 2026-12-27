@@ -197,10 +197,10 @@ final class BotManager {
             return;
         }
         forEachConnected(bot -> {
-            bot.moveTarget = null;
+            bot.moveTarget = player;
             bot.attackTarget = player;
         });
-        AffitClient.tell("Цель атаки установлена: " + player + ". Атаки выполняются, когда цель рядом.");
+        AffitClient.tell("Боты преследуют " + player + " и атакуют, когда подходят достаточно близко.");
     }
 
     private TrackedEntity findPlayer(String name) {
