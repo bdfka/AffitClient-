@@ -42,7 +42,7 @@ final class BotManager {
     private final AtomicInteger nameCounter = new AtomicInteger(1);
     private volatile int cooldownSeconds = 2;
 
-    private BotManager() {
+    BotManager() {
         scheduler.scheduleAtFixedRate(this::tickBots, 50, 50, TimeUnit.MILLISECONDS);
     }
 
@@ -231,7 +231,7 @@ final class BotManager {
                         double step = Math.min(0.18, distance - 1.2);
                         bot.x += dx / distance * step;
                         bot.z += dz / distance * step;
-                        bot.session.send(new ServerboundMovePlayerPosPacket(bot.x, bot.y, bot.z, true));
+                        bot.session.send(new ServerboundMovePlayerPosPacket(true, false, bot.x, bot.y, bot.z));
                     }
                 }
                 if (bot.attackTarget != null && bot.hasPosition) {
@@ -288,9 +288,9 @@ final class BotManager {
         private final UUID uuid;
         private final int entityId;
         private double x, y, z;
-        private TrackedEntity(UUID uuid, double x, double y, double z) {
+        private TrackedEntity(int entityId, UUID uuid, double x, double y, double z) {
             this.uuid = uuid;
-            this.entityId = -1;
+            this.entityId = entityId;
             this.x = x; this.y = y; this.z = z;
         }
         private void set(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }
