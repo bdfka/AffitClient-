@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "affitclient",
+  "version": "${version}",
+  "name": "AffitClient",
+  "description": "Fabric client mod for managing independent Minecraft bot sessions.",
+  "authors": ["bdfka"],
+  "contact": { "sources": "https://github.com/bdfka/AffitClient-" },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.affit.client.AffitClient"] },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
