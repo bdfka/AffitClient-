@@ -13,7 +13,7 @@ GitHub Actions builds on pushes, pull requests, and manual dispatch. Download th
 ## Commands
 | Command | Description |
 |---|---|
-| `#bot add <count>` | Connect up to 50 offline-mode bot sessions to the current server |
+| `#bot add <count>` | Connect up to 50 offline-mode bot sessions to the configured server (or current server) |\n| `#bot ip set <address:port>` | Save the server address used by future bot connections |\n| `#bot ip` | Show the configured bot server address |\n| `#bot help` | Show command hints in chat |
 | `#bot chat <message>` | Send chat from every connected bot |
 | `#bot command <command>` | Send a server command from every connected bot |
 | `#bot cooldown <seconds>` | Set login delay (0–60 seconds) |
