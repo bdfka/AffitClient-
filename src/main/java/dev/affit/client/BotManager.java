@@ -54,15 +54,29 @@ final class BotManager {
         if (count > available) throw new IllegalArgumentException("Лимит " + MAX_BOTS + " ботов. Свободно: " + available + ".");
         for (int i = 0; i < count; i++) {
             final int index = i;
-            scheduler.schedule(() -> connectBot(target), (long) index * cooldownSeconds, TimeUnit.SECONDS);
+            scheduler.schedule(() -> {
+                try {
+                    connectBot(target);
+                } catch (Throwable error) {
+                    AffitClient.tell("Ошибка задачи подключения: " + error.getClass().getSimpleName()
+                            + ": " + String.valueOf(error.getMessage()));
+                    error.printStackTrace();
+                }
+            }, (long) index * cooldownSeconds, TimeUnit.SECONDS);
         }
         AffitClient.tell("Запланировано подключение " + count + " ботов к " + target.host + ":" + target.port + ".");
     }
 
     private synchronized void connectBot(HostPort target) {
-        if (bots.size() >= MAX_BOTS) return;
+        AffitClient.tell("Задача подключения запущена.");
+        if (bots.size() >= MAX_BOTS) {
+            AffitClient.tell("Достигнут лимит ботов: " + MAX_BOTS + ".");
+            return;
+        }
         String username = "AffitBot" + nameCounter.getAndIncrement();
+        AffitClient.tell(username + ": создаю сетевую сессию...");
         MinecraftProtocol protocol = new MinecraftProtocol(username);
+        AffitClient.tell(username + ": создаю подключение к серверу...");
         ClientSession session = ClientNetworkSessionFactory.factory()
                 .setRemoteSocketAddress(new InetSocketAddress(target.host, target.port))
                 .setProtocol(protocol)
