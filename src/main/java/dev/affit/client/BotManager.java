@@ -39,6 +39,11 @@ final class BotManager {
         thread.setDaemon(true);
         return thread;
     });
+    private final java.util.concurrent.ExecutorService connectionExecutor = Executors.newCachedThreadPool(r -> {
+        Thread thread = new Thread(r, "AffitClient-bot-connect");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final AtomicInteger nameCounter = new AtomicInteger(1);
     private volatile int cooldownSeconds = 2;
     private volatile String password;
@@ -56,7 +61,14 @@ final class BotManager {
             final int index = i;
             scheduler.schedule(() -> {
                 try {
-                    connectBot(target);
+                    connectionExecutor.execute(() -> {
+                        try {
+                            connectBot(target);
+                        } catch (Throwable error) {
+                            AffitClient.tell("Ошибка подключения бота: " + error.getClass().getSimpleName()
+                                    + ": " + String.valueOf(error.getMessage()));
+                        }
+                    });
                 } catch (Throwable error) {
                     AffitClient.tell("Ошибка задачи подключения: " + error.getClass().getSimpleName()
                             + ": " + String.valueOf(error.getMessage()));
@@ -66,21 +78,25 @@ final class BotManager {
         AffitClient.tell("Запланировано подключение " + count + " ботов к " + target.host + ":" + target.port + ".");
     }
 
-    private synchronized void connectBot(HostPort target) {
-        if (bots.size() >= MAX_BOTS) {
-            AffitClient.tell("Достигнут лимит ботов: " + MAX_BOTS + ".");
-            return;
+    private void connectBot(HostPort target) {
+        synchronized (this) {
+            if (bots.size() >= MAX_BOTS) {
+                AffitClient.tell("Достигнут лимит ботов: " + MAX_BOTS + ".");
+                return;
+            }
         }
         String username = "AffitBot" + nameCounter.getAndIncrement();
         AffitClient.tell(username + ": начинаю подключение к " + target.host + ":" + target.port + ".");
+        AffitClient.tell(username + ": создаю протокол...");
         MinecraftProtocol protocol = new MinecraftProtocol(username);
+        AffitClient.tell(username + ": создаю сетевую сессию...");
         ClientSession session = ClientNetworkSessionFactory.factory()
                 .setRemoteSocketAddress(new InetSocketAddress(target.host, target.port))
                 .setProtocol(protocol)
                 .create();
         session.setFlag(MinecraftConstants.SESSION_SERVICE_KEY, new SessionService());
         Bot bot = new Bot(session, username);
-        bots.add(bot);
+        synchronized (this) { bots.add(bot); }
         session.addListener(new SessionAdapter() {
             @Override
             public void packetReceived(Session ignored, org.geysermc.mcprotocollib.network.packet.Packet packet) {
@@ -101,8 +117,10 @@ final class BotManager {
             }
         });
         try {
+            AffitClient.tell(username + ": сессия создана, запускаю соединение...");
             session.connect();
-        } catch (Exception exception) {
+            AffitClient.tell(username + ": вызов connect() завершился.");
+        } catch (Throwable exception) {
             synchronized (BotManager.this) { bots.remove(bot); }
             AffitClient.tell(username + ": ошибка подключения: " + exception.getClass().getSimpleName()
                     + ": " + exception.getMessage());
